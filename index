@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeMatcher - IA & Deezer</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 { text-align: center; color: #2563eb; }
+        
+        .api-banner {
+            background-color: #fffbeb;
+            border: 1px solid #fcd34d;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+
+        input[type="text"], input[type="password"], textarea {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-family: inherit;
+        }
+
+        textarea { resize: vertical; min-height: 100px; }
+
+        button {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            transition: background 0.3s;
+        }
+
+        button:hover { background-color: #1d4ed8; }
+
+        .btn-deezer {
+            background-color: #FEAA2D;
+            color: black;
+            text-decoration: none;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 10px;
+        }
+
+        .btn-deezer:hover { background-color: #e69825; }
+
+        .track-item {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            border-bottom: 1px solid #e2e8f0;
+            cursor: pointer;
+        }
+
+        .track-item:hover { background-color: #f1f5f9; }
+        .track-item img { width: 50px; height: 50px; border-radius: 4px; margin-right: 15px; }
+
+        #analysis-section { display: none; }
+
+        .recommendation {
+            background: #f0fdf4;
+            border-left: 4px solid #16a34a;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .error-message {
+            color: #dc2626;
+            background: #fee2e2;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>VibeMatcher 🎵</h1>
+    
+    <!-- Configuration de l'IA -->
+    <div class="api-banner">
+        <strong>🔑 Configuration de l'IA :</strong> Pour que l'analyse fonctionne, il te faut une clé API Gemini gratuite.
+        <a href="https://aistudio.google.com/app/apikey" target="_blank">Clique ici pour en créer une</a>, puis colle-la ci-dessous.
+        <input type="password" id="api-key" placeholder="Colle ta clé API AI Studio ici (ex: AIzaSy...)">
+    </div>
+
+    <!-- SECTION 1 : LA RECHERCHE -->
+    <div id="search-section" class="card">
+        <h2>1. Chercher le morceau de référence</h2>
+        <input type="text" id="searchInput" placeholder="Ex: Nuevayol Bad Bunny">
+        <button onclick="searchMusic()">Rechercher</button>
+        <div id="results"></div>
+    </div>
+
+    <!-- SECTION 2 : L'ANALYSE PAR L'IA -->
+    <div id="analysis-section" class="card">
+        <button onclick="retourRecherche()" style="background-color: #64748b; margin-bottom: 15px; width: auto;">⬅ Changer de titre</button>
+        
+        <h2>2. Qu'est-ce qui te plaît ?</h2>
+        <div id="selected-track" style="display: flex; align-items: center; margin-bottom: 15px; background: #f8fafc; padding: 10px; border-radius: 8px;">
+            <!-- Rempli par le JS -->
+        </div>
+
+        <textarea id="user-vibe" placeholder="Ex: J'aime bien le début d'une fanfare de samba en sample un peu flouté et derrière un gros drop puis avec des chœurs en fond..."></textarea>
+        <button onclick="analyzeVibeWithAI()">Demander à l'IA</button>
+
+        <div id="recommendations"></div>
+    </div>
+
+   <script>
+        let currentTrack = null;
+
+        // ÉTAPE 1 : Recherche du titre
+        async function searchMusic() {
+            const query = document.getElementById('searchInput').value;
+            const resultsDiv = document.getElementById('results');
+            if (!query) return;
+
+            resultsDiv.innerHTML = '<p>Recherche en cours...</p>';
+
+            try {
+                const response = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=4`);
+                const data = await response.json();
+                resultsDiv.innerHTML = ''; 
+
+                if(data.results.length === 0) {
+                    resultsDiv.innerHTML = '<p>Aucun résultat.</p>';
+                    return;
+                }
+
+                data.results.forEach(track => {
+                    const trackDiv = document.createElement('div');
+                    trackDiv.className = 'track-item';
+                    trackDiv.innerHTML = `
+                        <img src="${track.artworkUrl100}" alt="Pochette">
+                        <div>
+                            <strong>${track.trackName}</strong><br>
+                            <span style="color: #64748b; font-size: 0.9em;">${track.artistName}</span>
+                        </div>
+                    `;
+                    trackDiv.onclick = () => selectTrack(track);
+                    resultsDiv.appendChild(trackDiv);
+                });
+            } catch (error) {
+                resultsDiv.innerHTML = '<p>Erreur de connexion iTunes.</p>';
+            }
+        }
+
+        function selectTrack(track) {
+            currentTrack = track;
+            document.getElementById('search-section').style.display = 'none';
+            document.getElementById('analysis-section').style.display = 'block';
+            document.getElementById('recommendations').innerHTML = '';
+            document.getElementById('selected-track').innerHTML = `
+                <img src="${track.artworkUrl100}" style="width: 60px; border-radius: 6px; margin-right: 15px;">
+                <div>
+                    <strong>${track.trackName}</strong><br>
+                    ${track.artistName}
+                </div>
+            `;
+        }
+
+        function retourRecherche() {
+            document.getElementById('search-section').style.display = 'block';
+            document.getElementById('analysis-section').style.display = 'none';
+        }
+
+        // ÉTAPE 2 : Analyse par l'IA (Recherche auto du meilleur modèle)
+        async function analyzeVibeWithAI() {
+            const apiKey = document.getElementById('api-key').value.trim();
+            const userText = document.getElementById('user-vibe').value.trim();
+            const recDiv = document.getElementById('recommendations');
+
+            if (!apiKey) {
+                alert("Il manque la clé API !");
+                return;
+            }
+            if (!userText) {
+                alert("Dis-nous ce que tu aimes d'abord !");
+                return;
+            }
+
+            recDiv.innerHTML = '<p>Recherche du meilleur modèle d\'IA disponible sur ton compte... 🔍</p>';
+
+            try {
+                // 1. Demander à Google la liste des modèles accessibles avec ta clé
+                const modelsRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+                const modelsData = await modelsRes.json();
+                
+                if (!modelsRes.ok) throw new Error(modelsData.error?.message || "Erreur lors de la vérification de la clé API");
+
+                // Trouver un modèle qui sait générer du texte ("generateContent")
+                const validModels = modelsData.models.filter(m => 
+                    m.supportedGenerationMethods && 
+                    m.supportedGenerationMethods.includes("generateContent") &&
+                    m.name.includes("gemini")
+                );
+
+                if (validModels.length === 0) {
+                    throw new Error("Aucun modèle compatible trouvé sur cette clé API.");
+                }
+
+                // On prend le premier modèle disponible (le nom ressemble à "models/gemini-...")
+                const modelToUse = validModels[0].name; 
+                
+                recDiv.innerHTML = `<p>Modèle trouvé (${modelToUse.split('/')[1]}). L'IA écoute et analyse... 🤖🎧</p>`;
+
+                const promptText = `
+Tu es un expert musical pointu. L'utilisateur a choisi la chanson "${currentTrack.trackName}" de "${currentTrack.artistName}".
+Voici ce qu'il aime précisément : "${userText}".
+Trouve 3 chansons qui partagent EXACTEMENT ces caractéristiques musicales.
+
+IMPORTANT : Tu dois répondre UNIQUEMENT avec un tableau JSON valide. Aucun texte avant, aucun texte après.
+Format exact attendu :
+[
+  {"title": "Nom de la chanson 1", "artist": "Artiste 1", "reason": "Pourquoi ça correspond (1 phrase)"},
+  {"title": "Nom de la chanson 2", "artist": "Artiste 2", "reason": "Pourquoi ça correspond (1 phrase)"},
+  {"title": "Nom de la chanson 3", "artist": "Artiste 3", "reason": "Pourquoi ça correspond (1 phrase)"}
+]`;
+
+                // 2. Faire la requête avec ce bon modèle
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/${modelToUse}:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: promptText }] }]
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error?.message || "Erreur lors de l'analyse");
+                }
+
+                let aiResponseText = data.candidates[0].content.parts[0].text;
+                
+                // Nettoyage de la réponse
+                aiResponseText = aiResponseText.replace(/```json/g, '').replace(/```/g, '').trim();
+                
+                const recommendations = JSON.parse(aiResponseText);
+                
+                recDiv.innerHTML = '<h3>✨ L\'IA a trouvé ces pépites pour toi :</h3>';
+                
+                recommendations.forEach(rec => {
+                    const searchUrl = `https://www.deezer.com/search/${encodeURIComponent(rec.artist + ' ' + rec.title)}`;
+                    
+                    recDiv.innerHTML += `
+                        <div class="recommendation">
+                            <strong style="font-size: 1.1em; display: block; margin-bottom: 5px;">${rec.title} - ${rec.artist}</strong>
+                            <p style="margin-top: 5px; color: #334155;"><em>Pourquoi :</em> ${rec.reason}</p>
+                            <a href="${searchUrl}" target="_blank" class="btn-deezer">🎧 Écouter sur Deezer</a>
+                        </div>
+                    `;
+                });
+
+            } catch (error) {
+                console.error("Détail complet de l'erreur :", error);
+                recDiv.innerHTML = `<div class="error-message">
+                    <strong>Aïe, une erreur s'est produite :</strong><br> ${error.message}
+                </div>`;
+            }
+        }
+    </script>
+</body>
+</html>
